@@ -49,7 +49,7 @@ def load_extractor():
 
 extractor = load_extractor()
 
-# --- Core Logic Functions (Kept Exactly the Same) ---
+# --- Core Logic Functions ---
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
 IMAGENET_STD  = [0.229, 0.224, 0.225]
 preprocess = transforms.Compose([
@@ -132,7 +132,6 @@ def img_to_b64(arr):
     return base64.b64encode(buf).decode()
 
 def resize_for_memory(img_array, max_dim=800):
-    """Resizes large images to prevent Streamlit Free Tier OOM crashes."""
     h, w = img_array.shape[:2]
     if max(h, w) > max_dim:
         scale = max_dim / max(h, w)
@@ -160,11 +159,9 @@ blend_alpha = st.slider("Blend Alpha — 0.1 = strong structure from A, 1.0 = st
 if st.button("Run Transfer", type="primary"):
     if img_a_file and img_b_file:
         with st.spinner("Processing images... This may take a few moments."):
-            # Convert uploaded files to numpy arrays
             image_a = np.array(Image.open(img_a_file).convert('RGB'))
             image_b = np.array(Image.open(img_b_file).convert('RGB'))
 
-            # Resize to prevent Streamlit OOM crashes
             image_a = resize_for_memory(image_a)
             image_b = resize_for_memory(image_b)
 
@@ -183,7 +180,6 @@ if st.button("Run Transfer", type="primary"):
                 blend_alpha=float(blend_alpha)
             )
 
-            # Metrics
             i1 = image_a.astype(np.float64) / 255.0
             i2 = output.astype(np.float64)  / 255.0
             ssim_val = ssim(i1, i2, channel_axis=2, data_range=1.0)
@@ -193,7 +189,6 @@ if st.button("Run Transfer", type="primary"):
             
             st.success("Transfer Complete!")
             
-            # Display Results
             res_col1, res_col2, res_col3 = st.columns(3)
             with res_col1:
                 st.image(img_reinhard, caption="1. Reinhard color transfer", use_container_width=True)
@@ -202,7 +197,6 @@ if st.button("Run Transfer", type="primary"):
             with res_col3:
                 st.image(output, caption="3. Final output (ResNet50 guided)", use_container_width=True)
 
-            # Display Metrics
             st.info(
                 f"**SSIM:** {ssim_val:.4f} | **PSNR:** {psnr_val:.2f} dB  \n"
                 f"**Output RGB mean:** R {stats['rgb']['R']['mean']:.1f}, "
@@ -212,7 +206,6 @@ if st.button("Run Transfer", type="primary"):
                 f"**Contrast mean:** {stats['contrast']['mean']:.4f}"
             )
 
-            # Prepare Animation Data
             wmap_vis   = (compute_structure_weight_map(feats_a, feats_b, (H, W)) * 255).astype(np.uint8)
             wmap_color = cv2.applyColorMap(cv2.cvtColor(wmap_vis, cv2.COLOR_GRAY2BGR), cv2.COLORMAP_HOT)
             wmap_rgb   = cv2.cvtColor(wmap_color, cv2.COLOR_BGR2RGB)
@@ -228,8 +221,7 @@ if st.button("Run Transfer", type="primary"):
             st.markdown("---")
             st.markdown("### Pipeline animation")
             
-            # Injecting the JS animation with the real data directly interpolated
-            html_code = f"""
+            html_code = """
             <div id="anim-root" style="font-family:sans-serif">
             <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">
               <button onclick="startAnim()" id="runBtn" style="padding:6px 18px;font-size:13px;border-radius:6px;border:1px solid #1d4ed8;background:#2563eb;color:#fff;cursor:pointer">Run animation</button>
@@ -324,7 +316,7 @@ if st.button("Run Transfer", type="primary"):
                 img.src='data:image/jpeg;base64,'+b64;
               }
               
-              const pyData = "{anim_data}"; // Streamlit injects the python variable here
+              const pyData = "PY_DATA_INJECT_HERE"; 
               const parts = pyData.split('|');
               let loaded=0;
               const newImgs=new Array(5);
@@ -401,7 +393,7 @@ if st.button("Run Transfer", type="primary"):
               };
             })();
             </script>
-            """
+            """.replace("PY_DATA_INJECT_HERE", anim_data)
             
             components.html(html_code, height=350)
     else:
